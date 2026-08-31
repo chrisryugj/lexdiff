@@ -30,6 +30,21 @@ import { buildSystemPrompt } from './prompts'
 
 const RELAY_TIMEOUT_MS = 120_000
 
+/**
+ * 상류(릴레이가 띄우는 Claude CLI) 인증·크레딧 장애는 예외가 아니라 **평문 답변**으로 흘러온다.
+ * 2026-08-31 실측: 키체인이 비어 만료 토큰만 남자 done.answer 가
+ * "Failed to authenticate: OAuth session expired and could not be refreshed" 한 줄이었다.
+ * 이걸 정상 답변으로 받으면 (1) 캐시에 6시간 박히고 (2) handled=true 라 Gemini 폴백까지 건너뛴다.
+ * → 에러로 승격해 route.ts 가 폴백을 태우게 한다.
+ */
+const UPSTREAM_FAILURE_RE =
+  /Failed to authenticate|OAuth (?:session|token) expired|could not be refreshed|Invalid API key|Please run \/login|credit balance is too low/i
+
+/** 정상 답변은 계약상 `##` 헤딩 구조를 갖는다. 헤딩 없이 짧으면서 실패 문구가 있으면 상류 장애로 본다. */
+export function isUpstreamFailureAnswer(answer: string): boolean {
+  return answer.length < 500 && !/^##\s/m.test(answer) && UPSTREAM_FAILURE_RE.test(answer)
+}
+
 // 웹 방식 재설계: 조회 전략은 모델+MCP 자율(korean-law MCP 도구 스키마가 자체 설명적),
 // 여기는 출력 계약·정확성 규칙만 남긴다. 도구 폭주는 relay 측 PreToolUse 훅
 // (tool-budget-guard: 질의유형별 총량·get_law_text 캡·annexLock)이 결정론적으로 차단하므로
@@ -236,6 +251,10 @@ export async function* executeRelayRAGStream(
           case 'done': {
             if (ev.error) throw new Error(`relay: ${String(ev.error)}`)
             let answer = String(ev.answer || '')
+            // 캐시 저장·answer yield 전에 걸러야 한다 (오염 캐시·폴백 누락 동시 방지)
+            if (isUpstreamFailureAnswer(answer)) {
+              throw new Error(`relay 상류 인증 실패: ${answer.trim().slice(0, 120)}`)
+            }
             // 내부 메모 노출 방어: 모델이 가끔 답변 첫 ## 헤딩 앞에 "핵심 조문 확보 완료",
             // "도구 조회 결과에 충분한 근거가 확보됨" 같은 진행 멘트를 붙임(프롬프트로 대부분
             // 차단되나 잔존). 첫 ## 헤딩 앞 짧은 서두(200자 미만)는 잘라낸다.
