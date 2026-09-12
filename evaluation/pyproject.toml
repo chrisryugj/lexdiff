@@ -1,0 +1,21 @@
+# 평가 하네스 의존성 정본. 잠금은 uv.lock (uv lock 으로 갱신).
+# requirements.txt 를 쓰지 않는 이유: 하한만 있는 requirements 는 보안스캔(OSV)이 매번
+# 전이 해석을 새로 해서 결과가 흔들리고, 하한을 더 넣으면 해석기가 멈춘다. uv.lock 은
+# 정확 버전이라 해석 없이 그대로 읽힌다. 설치는 아래 README 참조.
+[project]
+name = "lexdiff-evaluation"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = [
+  "ragas>=0.4.0",
+  "datasets>=2.14.0",
+  "langchain>=0.3.0",
+  "langchain-google-genai>=2.0.0",
+  "httpx>=0.27.0",
+  "pandas>=2.0.0",
+  "python-dotenv>=1.0.0",
+  "jsonref>=1.0.0",
+]
+
+[tool.uv]
+package = false

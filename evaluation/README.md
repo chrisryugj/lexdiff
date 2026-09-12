@@ -15,7 +15,9 @@ FC-RAG 파이프라인의 품질을 [RAGAS](https://docs.ragas.io/) 프레임워
 
 ```bash
 cd evaluation
-pip install -r requirements.txt
+pip install uv
+uv export --frozen --no-hashes -o /tmp/eval-requirements.txt && pip install -r /tmp/eval-requirements.txt
+# 의존성 추가·변경은 pyproject.toml 을 고치고 `uv lock` 으로 uv.lock 갱신
 ```
 
 ## 사전 조건

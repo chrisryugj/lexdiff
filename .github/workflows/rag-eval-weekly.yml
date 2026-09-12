@@ -55,9 +55,11 @@ jobs:
         run: pnpm install
 
       - name: Install Python deps
+        # 정본은 evaluation/pyproject.toml + uv.lock (사유는 pyproject 머리말)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r evaluation/requirements.txt
+          python -m pip install --upgrade pip uv
+          uv export --frozen --no-hashes --directory evaluation -o /tmp/eval-requirements.txt
+          pip install -r /tmp/eval-requirements.txt
 
       - name: Start dev server
         run: |
