@@ -46,7 +46,7 @@ export function DelegationGroupCard({
                                         wordBreak: "break-word",
                                     }}
                                     onClick={handleContentClick}
-                                    dangerouslySetInnerHTML={{ __html: sanitizeForRender(cacheKey ? delegationsHtmlCache.get(cacheKey) || '' : '') }}
+                                    dangerouslySetInnerHTML={{ __html: sanitizeForRender(cacheKey ? delegationsHtmlCache.get(cacheKey) || '' : '') }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml (sanitizeForRender=sanitize-html 통과분)
                                 />
                             )}
                         </div>

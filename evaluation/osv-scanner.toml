@@ -1,0 +1,17 @@
+# OSV-Scanner 무시 목록 (정부 GitLab push 훅 · 로컬 스캔 공용). 패치판이 나오면 항목을 지운다. (2026-09-12)
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-3046"
+reason = "ragas: 멀티모달 faithfulness 모듈 SSRF. 최신 0.4.3 까지 패치 없음. 이 평가 하네스는 텍스트 메트릭만 쓰고 CI 에서만 실행"
+
+[[IgnoredVulns]]
+id = "GHSA-95ww-475f-pr4f"
+reason = "ragas: 위와 동일 권고의 GHSA 별칭"
+
+[[IgnoredVulns]]
+id = "PYSEC-2026-2447"
+reason = "diskcache: pickle 역직렬화. 최신 5.6.3 까지 패치 없음. ragas 전이 의존이며 캐시는 CI 러너 로컬 디스크에만 존재"
+
+[[IgnoredVulns]]
+id = "GHSA-w8v5-vhqr-4h9v"
+reason = "diskcache: 위와 동일 권고의 GHSA 별칭"

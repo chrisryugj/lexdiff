@@ -112,7 +112,7 @@ export function AdminRulesTab({
                             wordBreak: "break-word",
                         }}
                         onClick={handleContentClick}
-                        dangerouslySetInnerHTML={{ __html: sanitizeForRender(adminRuleHtml) }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeForRender(adminRuleHtml) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml (sanitizeForRender=sanitize-html 통과분)
                     />
                 </ScrollArea>
             </>

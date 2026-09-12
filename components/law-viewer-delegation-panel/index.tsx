@@ -215,7 +215,7 @@ export function DelegationPanel({
                                 className="text-foreground leading-relaxed break-words whitespace-pre-wrap text-sm font-maruburi"
                                 style={{ fontSize: `${fontSize}px`, lineHeight: "1.8", overflowWrap: "break-word", wordBreak: "break-word" }}
                                 onClick={handleContentClick}
-                                dangerouslySetInnerHTML={{ __html: sanitizeForRender(articleHtml) }}
+                                dangerouslySetInnerHTML={{ __html: sanitizeForRender(articleHtml) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml (sanitizeForRender=sanitize-html 통과분)
                             />
                         </div>
                     </TabsContent>
@@ -321,7 +321,7 @@ export function DelegationPanel({
                                     className="text-foreground leading-relaxed break-words whitespace-pre-wrap text-sm font-maruburi"
                                     style={{ fontSize: `${fontSize}px`, lineHeight: "1.8", overflowWrap: "break-word", wordBreak: "break-word" }}
                                     onClick={handleContentClick}
-                                    dangerouslySetInnerHTML={{ __html: sanitizeForRender(adminRuleHtml) }}
+                                    dangerouslySetInnerHTML={{ __html: sanitizeForRender(adminRuleHtml) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml (sanitizeForRender=sanitize-html 통과분)
                                 />
                             </div>
                         ) : adminRules.length > 0 ? (
@@ -397,7 +397,7 @@ export function DelegationPanel({
                                         className="text-foreground leading-relaxed break-words whitespace-pre-wrap text-sm font-maruburi"
                                         style={{ fontSize: `${fontSize}px`, lineHeight: "1.8", overflowWrap: "break-word", wordBreak: "break-word" }}
                                         onClick={handleContentClick}
-                                        dangerouslySetInnerHTML={{ __html: sanitizeForRender(articleHtml) }}
+                                        dangerouslySetInnerHTML={{ __html: sanitizeForRender(articleHtml) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml (sanitizeForRender=sanitize-html 통과분)
                                     />
                                 </div>
                             </div>

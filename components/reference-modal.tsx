@@ -308,7 +308,7 @@ export function ReferenceModal({ isOpen, onClose, title, html, originalUrl, onCo
                   ? { backgroundColor: '#ffffff', color: '#111827', overflowWrap: 'anywhere', wordBreak: 'break-word', fontSize: `${fontSize}px`, lineHeight: '1.8', whiteSpace: 'pre-wrap', maxWidth: '100%' }
                   : { overflowWrap: 'anywhere', wordBreak: 'break-word', fontSize: `${fontSize}px`, lineHeight: '1.8', whiteSpace: 'pre-wrap', maxWidth: '100%' }
               }
-              dangerouslySetInnerHTML={{ __html: processedHtml }}
+              dangerouslySetInnerHTML={{ __html: processedHtml }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml (sanitizeForRender=sanitize-html 통과분)
             />
             {/* 조문 검색 + 전체보기 */}
             {lawName && !precedentMeta && (onViewFullLaw || onSearchArticle) && (

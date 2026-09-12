@@ -162,7 +162,7 @@ export function LawViewerSingleArticle({
           wordBreak: "break-word",
         }}
         onClick={handleContentClick}
-        dangerouslySetInnerHTML={{ __html: sanitizeForRender(activeArticleHtml) }}
+        dangerouslySetInnerHTML={{ __html: sanitizeForRender(activeArticleHtml) }} // nosemgrep: typescript.react.security.audit.react-dangerouslysetinnerhtml.react-dangerouslysetinnerhtml (sanitizeForRender=sanitize-html 통과분)
       />
 
       {/* AI 추천 질의 */}
