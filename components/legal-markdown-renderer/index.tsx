@@ -14,6 +14,9 @@ import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
 import rehypeRaw from 'rehype-raw'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import 'katex/dist/katex.min.css'
 import sanitizeHtml from 'sanitize-html'
 import { linkifyMarkdownLegalRefs } from '@/lib/unified-link-generator'
 // 분리된 컴포넌트들
@@ -87,7 +90,7 @@ function sanitizeMarkdownHtml(content: string): string {
       'a', 'blockquote', 'br', 'code', 'div', 'em', 'h2', 'h3', 'hr',
       'li', 'ol', 'p', 'path', 'polyline', 'line', 'rect', 'circle',
       'pre', 'span', 'strong', 'svg', 'table', 'tbody', 'td', 'th',
-      'thead', 'tr', 'ul',
+      'thead', 'tr', 'ul', 'sup', 'sub', 'u',
     ],
     allowedAttributes: {
       '*': [
@@ -107,6 +110,9 @@ function sanitizeMarkdownHtml(content: string): string {
         'data-efyd',
       ],
       a: ['href', 'target', 'rel', 'title'],
+      // 별표 병합표(kordoc HTML 표) — 빠지면 칸이 밀린다
+      td: ['colspan', 'rowspan'],
+      th: ['colspan', 'rowspan'],
       svg: ['viewBox', 'width', 'height', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'xmlns'],
       path: ['d', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'],
       polyline: ['points', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'],
@@ -152,6 +158,8 @@ interface LegalMarkdownRendererProps {
   onAnnexClick?: (annexNumber: string, lawName: string) => void
   disabledLink?: boolean
   className?: string
+  /** `$…$` 수식 렌더 — 별표(kordoc 출력: 한글 수식 개체·칸으로 조립한 분수)만 켠다. AI 답변의 달러 금액이 수식으로 읽히지 않게 기본 끔 */
+  math?: boolean
 }
 
 /**
@@ -162,7 +170,8 @@ export function LegalMarkdownRenderer({
   onLawClick,
   onAnnexClick,
   disabledLink = false,
-  className = ''
+  className = '',
+  math = false,
 }: LegalMarkdownRendererProps) {
 
   // 방문한 링크 상태 (클라이언트에서만)
@@ -245,8 +254,8 @@ export function LegalMarkdownRenderer({
         }
       `}</style>
       <ReactMarkdown
-        remarkPlugins={[[remarkGfm, { singleTilde: false }], remarkBreaks]}
-        rehypePlugins={[rehypeRaw]}
+        remarkPlugins={math ? [[remarkGfm, { singleTilde: false }], remarkBreaks, remarkMath] : [[remarkGfm, { singleTilde: false }], remarkBreaks]}
+        rehypePlugins={math ? [rehypeRaw, [rehypeKatex, { throwOnError: false, strict: false }]] : [rehypeRaw]}
         urlTransform={(url) => {
           if (url?.startsWith('law://')) return url
           if (url?.startsWith('annex://')) return url
@@ -277,7 +286,7 @@ export function LegalMarkdownRenderer({
           table: ({ children }) => <TableRenderer>{children}</TableRenderer>,
           thead: ({ children }) => <TheadRenderer>{children}</TheadRenderer>,
           th: ({ children, ...props }) => <ThRenderer {...props}>{children}</ThRenderer>,
-          td: ({ children }) => <TdRenderer>{children}</TdRenderer>,
+          td: ({ children, colSpan, rowSpan }) => <TdRenderer colSpan={colSpan} rowSpan={rowSpan}>{children}</TdRenderer>,
 
           // 헤더 스타일링
           h2: ({ children }) => (

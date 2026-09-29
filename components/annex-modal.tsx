@@ -326,20 +326,27 @@ export function AnnexModal({
           setFileType("pdf")
         }
 
-        // 4-2. 마크다운 변환 시도 (HWPX와 PDF 모두 지원)
-        const fileUrl = `/api/annex-pdf?flSeq=${flSeq}`
+        // 4-2. 마크다운 변환 — 원본 HWP(fileLink) 우선. 법령 별표는 pdfLink 가 PDF 라서 그대로 쓰면
+        // 안 보이는 선·쪽 경계 정보가 없는 PDF 로 표를 복원하게 된다. HWP 변환이 실패하면 PDF 로 한 번 더.
+        // (보기·다운로드·캐시는 계속 pdfLink)
+        const hwpFlSeq = finalAnnex.fileLink ? extractFlSeq(finalAnnex.fileLink) : null
+        const parseSeqs = hwpFlSeq && hwpFlSeq !== flSeq ? [hwpFlSeq, flSeq] : [flSeq]
 
-        const mdRes = await fetch("/api/annex-to-markdown", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            pdfUrl: fileUrl,
-            annexNumber: formatAnnexLabel(annexNumber),
-            lawName,
-          }),
-          signal: ctrl.signal,
-        })
-        if (isStale()) return
+        let mdRes!: Response
+        for (const seq of parseSeqs) {
+          mdRes = await fetch("/api/annex-to-markdown", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              pdfUrl: `/api/annex-pdf?flSeq=${seq}`,
+              annexNumber: formatAnnexLabel(annexNumber),
+              lawName,
+            }),
+            signal: ctrl.signal,
+          })
+          if (isStale()) return
+          if (mdRes.ok) break
+        }
 
         // 묶음 별표 여부 판별 (범위 매칭으로 찾은 경우)
         const isBundledAnnex = finalAnnex.annexName && matchesAnnexRange(finalAnnex.annexName, targetNum)
@@ -659,6 +666,7 @@ export function AnnexModal({
                 content={markdown}
                 onLawClick={onLawClick}
                 disabledLink={true}
+                math
                 className="leading-relaxed [&_h2]:!mt-1 [&_h2]:!pt-0"
               />
             </div>
