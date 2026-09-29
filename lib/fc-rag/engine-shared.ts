@@ -10,6 +10,7 @@ import { cacheMSTEntries, detectFastPath, parseLawEntries, findBestMST, findBest
 import { buildCitations } from './citations'
 import { summarizeToolResult } from './result-utils'
 import { AI_CONFIG } from '@/lib/ai-config'
+import { hasReferenceDate } from './reference-date'
 
 // ─── 타입 ───
 
@@ -550,6 +551,8 @@ export function inferComplexity(query: string): QueryComplexity {
     || articleMatches.length > 0
     || MODERATE_PATTERNS.test(query)
     || sourceTypes >= COMPLEXITY_THRESHOLDS.MODERATE_SOURCE_TYPES
+    // 기준일 질의: 법령 특정 → 시점 버전 목록 → 본문까지 도구 턴이 더 든다
+    || hasReferenceDate(query)
   ) {
     return 'moderate'
   }

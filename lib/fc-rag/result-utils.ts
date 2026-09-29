@@ -105,6 +105,10 @@ export function summarizeToolResult(
       return count ? `과거 법령 ${count}건` : '과거 법령 검색 완료'
     }
     case 'get_historical_law': return '과거 법령 조문 조회 완료'
+    case 'applicable_law': {
+      const at = text.match(/@\s*(\d{4}\.\d{2}\.\d{2})/)?.[1]
+      return at ? `기준일 ${at} 시행 버전 확인` : '기준일 버전 확인 완료'
+    }
     // Tier 3: Legal terms / Knowledge base
     case 'search_legal_terms': return '법령용어 검색 완료'
     case 'get_legal_term_kb': return '법령용어 지식베이스 조회 완료'
@@ -157,6 +161,7 @@ export function getToolCallQuery(name: string, args: Record<string, unknown>): s
     // Admin rules
     case 'search_admin_rule': return args.query as string
     case 'get_admin_rule': return args.id as string
+    case 'applicable_law': return args.date ? `${args.lawName} @ ${args.date}` : (args.lawName as string)
     // Chain tools
     case 'chain_full_research': return args.query as string
     case 'chain_dispute_prep': return args.query as string
@@ -212,7 +217,9 @@ export async function correctToolArgs(
           }
         }
       }
-      if (call.args.mst) {
+      // efYd 가 붙은 호출은 연혁(과거 버전) MST 일 수 있다 — 현행 검색 목록에 없다고 현행 MST 로 바꾸면
+      // 기준일 조회가 현행 조회로 바뀐다. 버전 특정은 도구(efYd 보정)에 맡긴다.
+      if (call.args.mst && !call.args.efYd) {
         if (latestSearchEntries.length > 0) {
           // 빠른 경로: known MST에서 보정
           const knownMSTs = new Set(latestSearchEntries.map(e => e.mst))

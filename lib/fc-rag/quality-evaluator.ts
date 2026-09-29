@@ -24,6 +24,8 @@ const EVIDENCE_TOOLS = new Set([
   'get_admin_rule', 'get_annexes', 'get_article_history', 'get_law_tree',
   'get_law_history',
   'compare_old_new',
+  // 기준일(시점) 조회 — 빠지면 당시 조문·버전을 근거로 한 답이 "도구 미호출 인용"으로 강등된다
+  'applicable_law', 'get_historical_law', 'search_historical_law',
   // Search
   'search_law', 'search_ordinance',
   'search_ai_law', 'search_all', 'advanced_search', 'find_similar_precedents',

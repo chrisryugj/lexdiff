@@ -1,3 +1,5 @@
+import { hasReferenceDate } from './reference-date'
+
 // Tier 0: Always loaded (7 tools) — every query
 // 판례/해석례는 search_decisions(domain) 로 통합 — LLM이 domain 지정으로 접근
 export const TIER_0 = [
@@ -34,6 +36,8 @@ export const TIER_2: Record<string, readonly string[]> = {
   historical: ['get_article_history', 'get_law_history', 'compare_old_new', 'get_historical_law', 'search_historical_law'],
   ordinance: ['search_ordinance', 'get_ordinance'],
   annex: ['get_annexes'],
+  // 기준일(건축허가·착공·사용승인 등) 질의 — 그날 시행 버전의 조문·별표·행정규칙(화재안전기준)
+  point_in_time: ['applicable_law', 'get_annexes', 'search_admin_rule', 'get_admin_rule', 'search_historical_law', 'get_historical_law'],
 }
 
 // Tier 3: On-demand (remaining tools) — special requests only
@@ -95,6 +99,7 @@ export function detectContextNeeds(query: string): string[] {
   if (/개정|변경|이력|역사|신구|대조|바뀐/.test(query)) needs.push('historical')
   if (/조례|자치법규|지방/.test(query) || /[가-힣]+[시도군구]\s/.test(query)) needs.push('ordinance')
   if (/별표|서식|부표|급여표|수당표|세율표|가액|금액.?기준|한도|상한|범위표|기준표|수수료|과태료|과징금|부담금|사용료|점용료|이용료|단가/.test(query)) needs.push('annex')
+  if (hasReferenceDate(query)) needs.push('point_in_time')
   return needs
 }
 
@@ -121,6 +126,12 @@ export function selectToolsForQuery(query: string): string[] {
     tools.add('chain_procedure_detail')
   }
 
+  // 기준일 질의: 시점 도구는 25개 상한에 잘리지 않게 앞쪽에 넣는다
+  const pointInTime = contextNeeds.includes('point_in_time')
+  if (pointInTime) {
+    for (const tool of TIER_2.point_in_time) tools.add(tool)
+  }
+
   // Chain priority boost based on query keywords
   if (/절차|수수료|비용/.test(query)) tools.add('chain_procedure_detail')
   if (/조례|자치법규/.test(query)) tools.add('chain_ordinance_compare')
@@ -131,6 +142,14 @@ export function selectToolsForQuery(query: string): string[] {
   for (const need of contextNeeds) {
     if (TIER_2[need]) {
       for (const tool of TIER_2[need]) tools.add(tool)
+    }
+  }
+
+  // chain 도구는 기준일 인자가 없어 현행 자료만 모은다. 기준일 질의에선 빼서 현행 답으로 새지 않게 하고,
+  // chain 이 커버한다며 get_annexes(date) 가 런타임 차단되는 것도 막는다.
+  if (pointInTime) {
+    for (const tool of Array.from(tools)) {
+      if (tool.startsWith('chain_')) tools.delete(tool)
     }
   }
 
@@ -203,6 +222,7 @@ export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   get_law_history: '법령 연혁 조회',
   get_historical_law: '과거 법령 조회',
   search_historical_law: '과거 법령 검색',
+  applicable_law: '기준일 법령 판단',
   get_law_statistics: '법령 통계 조회',
   suggest_law_names: '법령명 자동완성',
   search_legal_terms: '법령용어 검색',

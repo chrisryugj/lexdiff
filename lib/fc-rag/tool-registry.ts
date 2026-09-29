@@ -1,6 +1,6 @@
 /**
  * korean-law-mcp 도구 레지스트리
- * 46개 도구 (17개 결정문 도메인은 search_decisions/get_decision_text 2개로 통합)
+ * 47개 도구 (17개 결정문 도메인은 search_decisions/get_decision_text 2개로 통합)
  */
 
 import { LawApiClient } from 'korean-law-mcp/lib/api-client'
@@ -53,6 +53,7 @@ import {
 // ── Historical ──
 import { getLawHistory, LawHistorySchema } from 'korean-law-mcp/tools/law-history'
 import { searchHistoricalLaw, searchHistoricalLawSchema, getHistoricalLaw, getHistoricalLawSchema } from 'korean-law-mcp/tools/historical-law'
+import { applicableLaw, ApplicableLawSchema } from 'korean-law-mcp/tools/applicable-law'
 
 // ── Tier 2: Structural (법체계/외부링크) ──
 import { getLawSystemTree, getLawSystemTreeSchema } from 'korean-law-mcp/tools/law-system-tree'
@@ -158,6 +159,7 @@ export const TOOLS: ToolDef[] = [
   { name: 'get_external_links', description: '법제처/법원도서관 외부 링크 생성.', schema: ExternalLinksSchema, handler: (_client, input) => getExternalLinks(input) },
   { name: 'search_historical_law', description: '과거 법령 연혁 검색. 법령명으로 이전 버전 목록.', schema: searchHistoricalLawSchema, handler: searchHistoricalLaw },
   { name: 'get_historical_law', description: '과거 시점 법령 조문 조회. mst+jo.', schema: getHistoricalLawSchema, handler: getHistoricalLaw },
+  { name: 'applicable_law', description: '기준일(건축허가·착공·사용승인·행위·처분 시점) 당시 시행 버전 특정. lawName+date(+jo). 제명 바뀐 법령·행정규칙(화재안전기준 NFSC/NFPC 등 고시)도 받음.', schema: ApplicableLawSchema, handler: applicableLaw },
 
   // ══ Legal Terms / Knowledge Base ══
   { name: 'search_legal_terms', description: '법령용어 검색. 정의/설명 포함.', schema: searchLegalTermsSchema, handler: searchLegalTerms },

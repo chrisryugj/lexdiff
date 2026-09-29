@@ -48,6 +48,7 @@ export const CACHE_TTL: Record<string, number> = {
   get_external_links: 24 * 3600_000,
   search_historical_law: 12 * 3600_000,
   get_historical_law: 24 * 3600_000,
+  applicable_law: 12 * 3600_000,
   // Legal terms / Knowledge base
   search_legal_terms: 12 * 3600_000,
   get_legal_term_kb: 12 * 3600_000,

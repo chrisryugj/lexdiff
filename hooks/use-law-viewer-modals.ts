@@ -160,6 +160,22 @@ export function useLawViewerModals(meta: LawMeta, activeArticle: LawArticle | un
       const { lawId, mst } = await searchLawByName(cleanedLawName)
       if (ctrl.signal.aborted) return
 
+      const joCode = extractJoCode(articleLabel)
+
+      // ── 경로 2: 구법령 (efYd 있는 경우) ──
+      // 현행 검색이 못 찾는 옛 법령명(제명 변경 전 이름)도 old-law 가 법령ID 계보로 풀므로 lawId 없이도 먼저 시도한다
+      if (efYd) {
+        try {
+          const result = await fetchOldLawArticle(cleanedLawName, articleLabel, efYd, joCode, lawId)
+          applyResult(ctrl, result)
+          return
+        } catch (oldLawErr) {
+          if (ctrl.signal.aborted) return
+          debugLogger.error('[citation] 구법령 조회 실패, 현행법으로 폴백', oldLawErr)
+          // 아래 현행법 조회로 폴백
+        }
+      }
+
       if (!lawId && !mst) {
         // 법령 검색 실패 → 행정규칙(고시·훈령 등) 조회 시도 (NFPC/NFTC 화재안전기준 등)
         try {
@@ -179,21 +195,6 @@ export function useLawViewerModals(meta: LawMeta, activeArticle: LawArticle | un
           html: `<p>법령을 찾지 못했습니다.</p><p class="text-sm text-muted-foreground mt-2"><a href="${LAW_GO_KR.BASE}/LSW/lsAstSc.do?menuId=391&query=${encodeURIComponent(cleanedLawName)}" target="_blank" rel="noopener" class="text-primary hover:underline">법제처 통합검색 →</a></p>`,
         })
         return
-      }
-
-      const joCode = extractJoCode(articleLabel)
-
-      // ── 경로 2: 구법령 (efYd 있는 경우) ──
-      if (efYd) {
-        try {
-          const result = await fetchOldLawArticle(cleanedLawName, articleLabel, efYd, joCode)
-          applyResult(ctrl, result)
-          return
-        } catch (oldLawErr) {
-          if (ctrl.signal.aborted) return
-          debugLogger.error('[citation] 구법령 조회 실패, 현행법으로 폴백', oldLawErr)
-          // 아래 현행법 조회로 폴백
-        }
       }
 
       // ── 경로 3: 현행법 조회 ──

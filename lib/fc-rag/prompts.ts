@@ -7,6 +7,7 @@
 
 import { detectDomain, type LegalDomain } from './tool-tiers'
 import { detectAliasesInQuery } from '@/lib/search-normalizer'
+import { extractReferenceDates, type ReferenceDate } from './reference-date'
 
 type QueryComplexity = 'simple' | 'moderate' | 'complex'
 
@@ -313,13 +314,13 @@ export function buildStaticSystemPrompt(isGemini?: boolean, opts?: PromptBuildOp
 - 조문을 인용할 때는 도구 결과의 원문을 최대한 그대로 옮기고, 임의로 재해석하지 말 것.
 
 ## 🔴 현행 법령 기준 (시행일자 확인 필수)
-- 답변은 **현행 법령** 기준. 도구 결과의 시행일자·현행성 라벨([현행]/[연혁]/⚠️ 표시)을 반드시 확인할 것.
+- 답변은 **현행 법령** 기준 — 단, 질의에 과거 기준일(건축허가·착공·사용승인·행위·처분 시점 등)이 있으면 [답변 지침]의 📅 기준일 규칙이 우선. 도구 결과의 시행일자·현행성 라벨([현행]/[연혁]/⚠️ 표시)을 반드시 확인할 것.
 - 도구 결과에 "연혁", "과거버전", "시행 예정", "구 법령명" 표시가 있으면 그 사실을 답변에 명시하고, 현행 기준이 필요하면 [현행] MST로 재조회할 것.
 - 도구 결과의 시행일자가 [답변 지침]의 오늘 날짜보다 **미래**이면 그 조문은 아직 효력이 없는 **시행예정본**임 — 현행으로 단정하지 말고 시행예정(시행일 명시)임을 밝힐 것. (라벨이 없어도 날짜 비교로 판단)
 - 판례가 적용한 조문은 판결 당시의 **구(舊) 조문**일 수 있음. 판례를 근거로 조문을 인용할 때는 "구 「법령명」(YYYY. M. D. 개정 전) 제N조" 형식으로 현행 조문과 구분해 표기하고, 현행과 내용이 다를 수 있음을 밝힐 것.
 - 법령은 개정·분법·폐지가 잦음 (예: 구 「화재예방, 소방시설 설치ㆍ유지 및 안전관리에 관한 법률」은 「소방시설 설치 및 관리에 관한 법률」과 「화재의 예방 및 안전관리에 관한 법률」로 분법됨). 학습 데이터의 옛 법령명·조문번호·기준치를 절대 사용하지 말 것.
 - 답변 마지막 "## 근거 법령"에 인용 법령의 **시행일자를 함께 표기**할 것 (예: 「소방시설 설치 및 관리에 관한 법률」 제12조 (시행 2024-12-01)).
-- 개정 전후 비교가 필요한 질문에만 ${autonomous ? '신구대조·개정이력을 조회' : 'chain_amendment_track 또는 compare_old_new 사용'}. 그 외에는 항상 현행 본문 기준.
+- 개정 전후 비교가 필요한 질문에만 ${autonomous ? '신구대조·개정이력을 조회' : 'chain_amendment_track 또는 compare_old_new 사용'}. 그 외에는 현행 본문 기준(📅 기준일 질의 제외).
 
 ${toolMandateBlock}
 
@@ -361,6 +362,44 @@ export interface PromptBuildOptions {
   hasPreEvidence?: boolean
 }
 
+const PRECISION_NOTE: Record<ReferenceDate['precision'], string> = {
+  day: '',
+  month: ' · 월 단위라 그달 1일로 조회',
+  year: ' · 연 단위라 1월 1일로 조회',
+}
+
+/**
+ * 기준일(시점) 질의 규칙 블록. 날짜가 없으면 빈 문자열.
+ * autonomous(relay)는 korean-law MCP 노출 도구 이름(legal_analysis·execute_tool)으로, Gemini 는 lexdiff 등록 도구 이름으로 안내한다.
+ * @internal 테스트용 export
+ */
+export function buildReferenceDateBlock(dates: ReferenceDate[], autonomous: boolean): string {
+  if (dates.length === 0) return ''
+  const first = dates[0].iso
+  const applicable = (args: string) => autonomous
+    ? `legal_analysis(mode="applicable_law", ${args})`
+    : `applicable_law(${args})`
+  const adminRuleText = autonomous
+    ? 'execute_tool(tool_name="get_admin_rule", params={id, keyword 또는 jo})'
+    : 'get_admin_rule(id, keyword 또는 jo)'
+  const dateLines = dates
+    .map(d => `  - ${d.iso} (질의 "${d.raw}"${d.event ? ` ${d.event}` : ''}${PRECISION_NOTE[d.precision]})`)
+    .join('\n')
+  return `
+## 📅 기준일(시점) 질의 — 현행이 아니라 그날 시행 중이던 버전으로 답할 것
+- 질의 속 시점:
+${dateLines}
+- 그날 **시행 중이던 버전**을 도구로 조회해 답함. 현행 조문·별표만 보고 답하거나 학습 기억으로 옛 기준을 채우지 말 것.
+  - 조문: ${applicable(`lawName, date="${first}", jo`)} — 당시 조문과 현행 비교를 함께 받음
+  - 별표(설치기준표·과태료표 등): get_annexes(lawName, date="${first}"). 별표 번호는 시점마다 달라짐(예: 소방시설 설치대상 별표 2015년 별표5 → 현행 별표4) → date만 넣어 목록을 먼저 받고 **제목**으로 골라 bylSeq로 재조회
+  - 행정규칙(화재안전기준 NFSC·NFPC·NFTC 등 고시·훈령): ${applicable(`lawName="행정규칙명", date="${first}"`)} → 기준일 버전 일련번호 → ${adminRuleText}
+  - 현행 법령명으로 넣어도 제명이 바뀌기 전 옛 버전까지 찾음
+- ## 결론 첫 줄에 **기준일**과 **적용 버전**(당시 법령명·시행일·공포번호)을 밝힐 것. 인용은 당시 법령명에 시행일 병기(예: 「화재예방, 소방시설 설치ㆍ유지 및 안전관리에 관한 법률 시행령」 [별표 5] (시행 2015-04-07)).
+- 현행과의 비교는 이번에 도구로 받은 현행 본문(applicable_law 의 현행 비교 포함)에 있는 내용만 적을 것. 현행을 조회하지 않았으면 "현행 기준은 달라졌을 수 있음(미확인)"으로만 쓰고 현행 수치·조항을 적지 말 것.
+- 연·월 단위 시점이면 도구 결과의 연혁(시행일 목록)에서 그 기간 안에 시행된 개정이 있는지 보고, 있으면 결론에 "YYYY.MM.DD. 이후는 ○○" 식으로 한 줄 구분할 것.
+- 사용승인일처럼 기준 적용 시점(건축허가·착공 등)과 다를 수 있는 날짜면 그 점을 밝힐 것.`
+}
+
 /**
  * 동적 답변 지침 헤더 (user message 앞에 prefix로 붙임).
  * complexity/queryType/domain/consequence 등 매 호출마다 달라지는 부분.
@@ -383,7 +422,9 @@ export function buildDynamicHeader(
     ? '\n## 벌칙조 자동 조회 지침\n- 위반사항의 근거 조문을 찾았으면, 해당 법률의 벌칙편(벌칙/과태료 조항)도 반드시 추가 조회할 것.\n- 방법: get_batch_articles로 벌칙 조항을 조회하거나, search_ai_law에 "[법령명] 벌칙 과태료"로 추가 검색.'
     : ''
 
-  const domainBlock = domainHint && !autonomous ? `\n## 질의 도메인 힌트\n${domainHint}` : ''
+  // 기준일(건축허가·착공·사용승인 등) 질의 → 그날 시행 버전 조회 규칙. 도메인 힌트는 현행 chain 도구를 권하므로 뺀다.
+  const dateBlock = query ? buildReferenceDateBlock(extractReferenceDates(query), autonomous) : ''
+  const domainBlock = domainHint && !autonomous && !dateBlock ? `\n## 질의 도메인 힌트\n${domainHint}` : ''
 
   // 특수 결정문 도메인 감지 → LLM 에 search_decisions 도메인 명시적 지시
   const decisionHits = query && !autonomous ? detectDecisionDomains(query) : []
@@ -415,7 +456,7 @@ export function buildDynamicHeader(
   return `[답변 지침]
 - 오늘 날짜: **${todayKST}** (KST)
 ${complexityLine}
-${structureBlock}${consequenceHint}${domainBlock}${decisionBlock}${aliasBlock}
+${structureBlock}${consequenceHint}${domainBlock}${decisionBlock}${aliasBlock}${dateBlock}
 
 ---
 

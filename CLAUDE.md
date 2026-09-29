@@ -14,7 +14,8 @@
 - 신뢰도 산정: relay/claude(텍스트 경로)는 `calcAnswerConfidence`, gemini는 `calcConfidenceDetailed` — 동일 철학·임계(70/45, 200자 플로어)
 - 3개 엔진 모두 `universalFormat`(범용 출력 구조) 사용 — SPECIALIST[queryType]는 미사용(오분류 시 부적합 구조 강제 문제로 폐기)
 - **Gemini 경로**: lexdiff가 `korean-law-mcp/tools/*` 핸들러를 **TypeScript 직접 import** (MCP X).
-  - 등록 도구 수: **46개** — [tool-registry.ts](lib/fc-rag/tool-registry.ts)
+  - 등록 도구 수: **47개** — [tool-registry.ts](lib/fc-rag/tool-registry.ts)
+  - 기준일(건축허가·착공·사용승인 등) 질의: [reference-date.ts](lib/fc-rag/reference-date.ts)가 날짜를 잡으면 현행 사전검색·fast-path·chain 도구를 끄고 `applicable_law`·`get_annexes(date)`·행정규칙 도구로 그날 시행 버전을 조회(3엔진 공통 프롬프트 `buildReferenceDateBlock`)
   - 핵심 도구 2개로 17개 결정문 도메인 통합: `search_decisions(domain)` / `get_decision_text(domain, id)`
   - 도메인: precedent/interpretation/tax_tribunal/customs/constitutional/admin_appeal/ftc/pipc/nlrc/acr/appeal_review/acr_special/school/public_corp/public_inst/treaty/english_law
   - 도메인 단일 진실 소스: [decision-domains.ts](lib/fc-rag/decision-domains.ts) — TTL/사이즈/프롬프트/필터 헬퍼 통합

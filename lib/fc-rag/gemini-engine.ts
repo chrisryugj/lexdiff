@@ -13,6 +13,7 @@ import { cacheMSTEntries, parseLawEntries, findBestMST, findBestOrdinanceSeq, ty
 import { buildCitationsWithAnswerFallback, calcConfidence, calcConfidenceDetailed } from './citations'
 import { summarizeToolResult, getToolCallQuery, correctToolArgs, rerankAiSearchResult } from './result-utils'
 import { evaluateResponseQuality } from './quality-evaluator'
+import { hasReferenceDate } from './reference-date'
 import {
   isDecisionSearchTool, isDecisionGetTool, isDecisionTool,
   extractDomain, DOMAIN_META,
@@ -81,8 +82,9 @@ function buildAutoChains(
   }
 
   // 조문 결과에서 "별표" 참조 감지 → get_annexes 자동 호출
+  // 기준일 질의는 제외: 현행 별표를 끼워 넣게 되고, 별표 번호도 시점마다 다르다 (모델이 date 로 직접 조회)
   const alreadyGotAnnexes = results.some(r => r.name === 'get_annexes')
-  if (!alreadyGotAnnexes) {
+  if (!alreadyGotAnnexes && !hasReferenceDate(query)) {
     const annexSources = results.filter(r =>
       (r.name === 'search_ai_law' || r.name === 'get_batch_articles' || r.name === 'get_law_text') && !r.isError
     )
@@ -348,10 +350,13 @@ export async function* executeGeminiRAGStream(
   // conversationId / preEvidence 있으면 스킵 (맥락 의존). 실패 시 조용히 regex로 폴백.
   const routerEnabled = process.env.FC_RAG_S1_ROUTER_ENABLED === 'true'
   const rolloutPct = parseInt(process.env.FC_RAG_S1_ROUTER_ROLLOUT_PCT || '20', 10)
+  // 기준일 질의는 라우터 플랜(현행 도구 선실행)을 쓰지 않는다
+  const pointInTime = hasReferenceDate(query)
   const canUseRouter = routerEnabled
     && !preEvidence
     && !conversationId
     && !geminiEvidence
+    && !pointInTime
     && shouldUseRouter(query, rolloutPct)
 
   if (canUseRouter) {
@@ -459,7 +464,8 @@ export async function* executeGeminiRAGStream(
 
   // ── 분류기 기반 Pre-evidence (Gemini도 동일 전략) ──
   // 라우터가 evidence 를 구성했으면 이 블록은 자동 스킵됨 (geminiEvidence 존재)
-  if (!geminiEvidence && (complexity === 'simple' || complexity === 'moderate')) {
+  // 기준일 질의는 스킵: 현행 조문을 "이미 수집됨"으로 주면 모델이 현행으로 답한다
+  if (!geminiEvidence && !pointInTime && (complexity === 'simple' || complexity === 'moderate')) {
     yield { type: 'status', message: '관련 법령 사전 검색 중...', progress: 12 }
     const aiSearch = await executeTool('search_ai_law', { query }, signal)
     if (!aiSearch.isError && aiSearch.result.length > 200) {

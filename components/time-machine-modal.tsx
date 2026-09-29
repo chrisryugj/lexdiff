@@ -19,6 +19,7 @@ import {
   type VersionMatch,
   TIME_MACHINE_CACHE_TTL,
 } from "@/lib/time-machine/version-finder"
+import { fetchOldLawArticle } from "@/hooks/law-viewer-modal-fetchers"
 
 // ── 리비전별 신구대조 캐시 (revision mst 기준) ──────────────
 interface CachedDiff {
@@ -76,6 +77,9 @@ export const TimeMachineModal = memo(function TimeMachineModal({
   const [noRevisions, setNoRevisions] = useState(false)
   // TM-2: 신구대조표가 원래 제공되지 않는 개정(제정·타법개정 등)은 에러가 아니라 정상 빈상태.
   const [noDiff, setNoDiff] = useState(false)
+  // 기준일 당시 전문 (건물 허가·착공 시점 법령 보기). 개정 비교와 토글.
+  const [snapshotHtml, setSnapshotHtml] = useState<string | null>(null)
+  const [showSnapshot, setShowSnapshot] = useState(false)
 
   // UI 상태
   const [syncScroll, setSyncScroll] = useState(true)
@@ -104,6 +108,8 @@ export const TimeMachineModal = memo(function TimeMachineModal({
       setSelectedRevision(null)
       setNoRevisions(false)
       setNoDiff(false)
+      setSnapshotHtml(null)
+      setShowSnapshot(false)
       setError(null)
       setShowHistory(false)
       setMobileHistoryOpen(false) // 모바일 이력 오버레이 stale 잔류 방지(재오픈 시 닫기버튼 가림)
@@ -157,6 +163,8 @@ export const TimeMachineModal = memo(function TimeMachineModal({
     setSelectedRevision(null)
     setNoRevisions(false)
     setNoDiff(false)
+    setSnapshotHtml(null)
+    setShowSnapshot(false)
 
     try {
       // Step 1: 연혁 조회 (lawId 우선 — ID 경로만 진짜 단일 법령 연혁 반환)
@@ -203,6 +211,27 @@ export const TimeMachineModal = memo(function TimeMachineModal({
       setIsLoading(false)
     }
   }, [targetDate, meta, fetchRevisionDiff])
+
+  // 기준일 당시 전문 — old-law 가 법령ID 계보로 그날 시행 버전을 특정한다(제명이 바뀐 법령 포함)
+  const handleSnapshot = useCallback(async () => {
+    if (snapshotHtml) { setShowSnapshot(true); return }
+    abortRef.current?.abort()
+    abortRef.current = new AbortController()
+    const signal = abortRef.current.signal
+    setIsLoading(true)
+    setError(null)
+    try {
+      const result = await fetchOldLawArticle(meta.lawTitle, '', targetDate.replace(/-/g, ''), '', meta.lawId)
+      if (signal.aborted) return
+      setSnapshotHtml(result.html)
+      setShowSnapshot(true)
+    } catch (err: unknown) {
+      if (signal.aborted) return
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      if (!signal.aborted) setIsLoading(false)
+    }
+  }, [snapshotHtml, meta.lawTitle, meta.lawId, targetDate])
 
   // 사이드바에서 특정 개정 선택
   const handleRevisionSelect = useCallback(async (rev: HistoryItem) => {
@@ -378,8 +407,28 @@ export const TimeMachineModal = memo(function TimeMachineModal({
             })}
           </div>
 
+          {/* 기준일 시행 버전 + 당시 전문 토글 */}
+          {versionMatch && (
+            <div className="mt-2 flex items-center gap-2 flex-wrap text-[11px]">
+              <span className="text-muted-foreground truncate">
+                {/* 시행일은 싣지 않는다 — 분리시행 공포본은 연혁 행의 첫 시행일과 기준일에 실제 시행 중이던 날이 다르다(당시 전문 머리말이 정확한 시행일) */}
+                기준일 시행 버전: 「{versionMatch.pastVersion.lawNm}」{versionMatch.pastVersion.ancNo ? ` 제${versionMatch.pastVersion.ancNo}호` : ''}
+              </span>
+              <Button
+                variant={showSnapshot ? "default" : "outline"}
+                size="sm"
+                className="h-6 px-2 text-[11px]"
+                disabled={isLoading}
+                onClick={() => (showSnapshot ? setShowSnapshot(false) : handleSnapshot())}
+              >
+                <Icon name={showSnapshot ? "arrow-left-right" : "file-text"} size={12} className="mr-1" />
+                {showSnapshot ? "개정 비교 보기" : "당시 전문 보기"}
+              </Button>
+            </div>
+          )}
+
           {/* 표시 중인 개정 정보 */}
-          {selectedRevision && (
+          {!showSnapshot && selectedRevision && (
             <div className="mt-2 text-[11px] text-muted-foreground truncate">
               {selectedRevision.rrCls} · {selectedRevision.ancNo} · {formatDateDisplay(selectedRevision.efYd)} 시행
             </div>
@@ -445,6 +494,14 @@ export const TimeMachineModal = memo(function TimeMachineModal({
                     다시 시도
                   </Button>
                 </div>
+              </div>
+            ) : showSnapshot && snapshotHtml ? (
+              <div className="h-full overflow-y-auto px-4 py-5 sm:px-6">
+                <div
+                  className="leading-relaxed max-w-none text-foreground"
+                  style={{ fontSize: `${fontSize}px`, fontFamily: 'Pretendard, sans-serif' }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeForRender(snapshotHtml) }}
+                />
               </div>
             ) : noRevisions ? (
               <div className="flex items-center justify-center h-full">
@@ -522,7 +579,7 @@ export const TimeMachineModal = memo(function TimeMachineModal({
                   <div>
                     <p className="text-sm font-medium mb-1">기준일을 선택하고 조회하세요</p>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                      해당 날짜에 유효했던 법령과 현행법의 차이를 diff 하이라이트로 비교합니다.
+                      해당 날짜에 유효했던 법령과 현행법의 차이를 비교하고, 그날 시행 중이던 전문(당시 별표 포함)을 볼 수 있습니다.
                     </p>
                   </div>
                 </div>

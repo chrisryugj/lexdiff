@@ -27,6 +27,7 @@ import { getCachedAnswer, cacheAnswer } from './answer-cache'
 import { parseCitationsFromAnswer, calcAnswerConfidence } from './citations'
 import { TOOL_DISPLAY_NAMES } from './tool-tiers'
 import { buildSystemPrompt } from './prompts'
+import { hasReferenceDate } from './reference-date'
 
 const RELAY_TIMEOUT_MS = 120_000
 
@@ -119,8 +120,9 @@ export async function* executeRelayRAGStream(
 
   let evidence = preEvidence
   // follow-up("허가 없이 하면?" 등 파편 질의)은 사전 검색이 무관 조문을 강주입할 수 있어 스킵 —
-  // 직전 대화 맥락 + 모델 자율 조회에 맡긴다
-  if (!evidence && complexity !== 'complex' && !prevContext) {
+  // 직전 대화 맥락 + 모델 자율 조회에 맡긴다.
+  // 기준일 질의도 스킵: 현행 조문을 "이 데이터로 즉시 답하라"로 주면 현행 기준 답이 나온다.
+  if (!evidence && complexity !== 'complex' && !prevContext && !hasReferenceDate(query)) {
     yield { type: 'status', message: '관련 법령 사전 검색 중...', progress: 6 }
     try {
       const pre = await withTimeout(executeTool('search_ai_law', { query }, signal), 8_000, 'search_ai_law(pre)')

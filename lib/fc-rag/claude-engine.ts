@@ -6,6 +6,7 @@
 
 import { executeTool } from './tool-adapter'
 import { buildSystemPrompt } from './prompts'
+import { hasReferenceDate } from './reference-date'
 import { TOOL_DISPLAY_NAMES } from './tool-tiers'
 import { parseCitationsFromAnswer, calcAnswerConfidence } from './citations'
 import { summarizeToolResult, getToolCallQuery } from './result-utils'
@@ -63,7 +64,8 @@ export async function* executeClaudeRAGStream(
     return false
   }
 
-  if (!collectedEvidence && !checkAbort()) {
+  // 기준일 질의는 현행 조문 사전수집을 건너뛴다 (현행 데이터로 답하게 되는 것 방지)
+  if (!collectedEvidence && !checkAbort() && !hasReferenceDate(query)) {
     const preResults: string[] = []
 
     if (complexity === 'simple') {

@@ -6,6 +6,7 @@ import { parseOrdinanceSearchXML } from '@/lib/ordin-search-parser'
 import { parseOrdinanceXML } from '@/lib/ordin-parser'
 import { parseAdminRuleList, parseAdminRuleContent, buildAdminRuleContentHTML } from '@/lib/admrul-parser'
 import { LAW_GO_KR } from '@/lib/law-constants'
+import { escapeHtml } from '@/lib/law-data-utils'
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // Types
@@ -311,22 +312,43 @@ export async function fetchOrdinanceArticle(
 // 2. 구법령 조회
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+/** 구법령 본문 JSON 의 별표 목록 → 법제처 파일 링크 목록 HTML (당시 별표는 번호·제목이 현행과 다를 수 있다) */
+function buildOldAnnexListHtml(lawData: { 법령?: { 별표?: { 별표단위?: unknown } } } | undefined): string {
+  const raw = lawData?.법령?.별표?.별표단위
+  const units = (Array.isArray(raw) ? raw : raw ? [raw] : []) as Array<Record<string, unknown>>
+  const items = units
+    .filter(u => typeof u?.별표제목 === 'string' && u.별표구분 === '별표')
+    .map(u => {
+      const no = parseInt(String(u.별표번호 || '0'), 10)
+      const sub = parseInt(String(u.별표가지번호 || '0'), 10)
+      const label = `[별표 ${no}${sub ? `의${sub}` : ''}]`
+      const link = (key: string, text: string) => {
+        const href = typeof u[key] === 'string' ? String(u[key]) : ''
+        return href.startsWith('/') ? ` <a href="${LAW_GO_KR.BASE}${escapeHtml(href)}" target="_blank" rel="noopener" class="text-primary hover:underline">${text}</a>` : ''
+      }
+      return `<li>${label} ${escapeHtml(String(u.별표제목))}${link('별표서식PDF파일링크', 'PDF')}${link('별표서식파일링크', 'HWP')}</li>`
+    })
+  if (items.length === 0) return ''
+  return `<div class="mt-6 pt-3 border-t"><p class="font-semibold text-sm mb-2">당시 별표 (번호·제목이 현행과 다를 수 있음)</p><ul class="space-y-1 text-sm">${items.join('')}</ul></div>`
+}
+
 export async function fetchOldLawArticle(
   cleanedLawName: string,
   articleLabel: string,
   efYd: string,
   joCode: string,
+  lawId?: string,
 ): Promise<ModalResult> {
   debugLogger.info('[citation] 구법령 조회 시작', { lawName: cleanedLawName, articleLabel, efYd })
 
   const oldLawParams = new URLSearchParams({ lawName: cleanedLawName, efYd })
+  if (lawId) oldLawParams.append('lawId', lawId)
   if (joCode) oldLawParams.append('jo', joCode)
 
   const res = await fetch(`/api/old-law?${oldLawParams.toString()}`)
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-
-  const data = await res.json()
-  if (data.error) throw new Error(data.error)
+  const data = await res.json().catch(() => ({}))
+  // 시행 전·폐지 등 사유 문구를 그대로 올린다 (호출부가 사용자에게 보여 줌)
+  if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`)
 
   const { historyInfo, lawData, targetArticle } = data
 
@@ -335,8 +357,12 @@ export async function fetchOldLawArticle(
     return Array.isArray(raw) ? raw : raw ? [raw] : []
   })()
 
+  // 제명이 바뀐 법령은 당시 법령명을 함께 보인다
+  const thenName = typeof historyInfo.lawNm === 'string' && historyInfo.lawNm.replace(/\s/g, '') !== cleanedLawName.replace(/\s/g, '')
+    ? ` 「${escapeHtml(historyInfo.lawNm)}」`
+    : ''
   const historyNotice = `<div class="mb-3 p-2 bg-amber-500/10 border border-amber-500/20 rounded text-sm text-amber-700 dark:text-amber-400">
-    <strong>📜 연혁 법령</strong>: ${historyInfo.efYd.substring(0, 4)}. ${parseInt(historyInfo.efYd.substring(4, 6))}. ${parseInt(historyInfo.efYd.substring(6, 8))}. 시행 (${historyInfo.rrCls || '개정'}, 법률 제${historyInfo.ancNo}호)
+    <strong>📜 연혁 법령</strong>:${thenName} ${historyInfo.efYd.substring(0, 4)}. ${parseInt(historyInfo.efYd.substring(4, 6))}. ${parseInt(historyInfo.efYd.substring(6, 8))}. 시행 (${historyInfo.rrCls || '개정'}, 제${historyInfo.ancNo}호)
   </div>`
 
   // 조문 번호 없으면 전문
@@ -346,7 +372,7 @@ export async function fetchOldLawArticle(
     const allHtml = buildAllArticlesHtml(articles, cleanedLawName, false)
     return {
       title: `구 ${cleanedLawName} 전문`,
-      html: `${historyNotice}<div class="space-y-2">${allHtml}</div>`,
+      html: `${historyNotice}<div class="space-y-2">${allHtml}</div>${buildOldAnnexListHtml(lawData)}`,
       lawName: cleanedLawName, articleNumber: '',
     }
   }

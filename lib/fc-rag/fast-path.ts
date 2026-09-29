@@ -13,6 +13,7 @@
  */
 
 import { scoreLawNameMatch } from '../law-name-match'
+import { hasReferenceDate } from './reference-date'
 
 // ─── KNOWN_MST 런타임 캐시 ───
 // search_law 호출 결과에서 자동 축적 (cacheMSTEntries).
@@ -73,6 +74,10 @@ export function cacheMSTEntries(entries: LawEntry[]) {
 export function detectFastPath(query: string): FastPathDetection {
   // 100자 초과면 복잡 질문으로 간주
   if (query.length > 100) return { type: 'none' }
+
+  // 기준일 질의("… 별표4 2015년 6월 기준")는 현행 원문을 그대로 내면 오답 — 시점 조회가 가능한 LLM 경로로.
+  // (별표 번호도 시점마다 달라 번호 직결 조회를 할 수 없다)
+  if (hasReferenceDate(query)) return { type: 'none' }
 
   // ── 패턴 1: 판례 검색 ("OO 판례", "OO 판결") ──
   const precedentMatch = query.match(/^(.+?)(?:\s+(?:판례|판결|사례))(?:\s*(?:검색|찾아|알려|보여))?[\s?]*$/)
