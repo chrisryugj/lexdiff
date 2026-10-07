@@ -3,7 +3,7 @@
  * Claude 불능 시 Gemini Flash로 대체. 멀티턴 Function Calling + SSE 스트리밍.
  */
 
-import { GoogleGenAI } from '@google/genai'
+import { GoogleGenAI, ThinkingLevel } from '@google/genai'
 import { getToolDeclarations, executeTool, executeToolsParallel, type ToolCallResult } from './tool-adapter'
 import { buildStaticSystemPrompt, buildDynamicHeader } from './prompts'
 import { getCachedAnswer, cacheAnswer } from './answer-cache'
@@ -216,9 +216,8 @@ async function* forceLastTurnAnswer(opts: ForceLastTurnOptions): AsyncGenerator<
         contents: messages,
         config: {
           systemInstruction: systemPrompt,
-          temperature: 0,
           maxOutputTokens: MAX_TOKENS[complexity],
-          thinkingConfig: { thinkingBudget: 0 },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         },
       }),
       'Gemini forceLastTurn',
@@ -581,12 +580,12 @@ export async function* executeGeminiRAGStream(
             config: {
               systemInstruction: systemPrompt,
               tools: [{ functionDeclarations: activeDeclarations }],
-              temperature: 0,
               maxOutputTokens: MAX_TOKENS[complexity],
               // gemini-3-* 는 thinking 이 default — function calling 루프에서
               // 사고 토큰이 출력 토큰을 잠식해 텍스트 답변이 안 나오고 timeout 까지
               // 도달하는 사고 발생 (45s timeout, answerLength:59 generic fallback).
-              thinkingConfig: { thinkingBudget: 0 },
+              // thinkingBudget 은 신형 모델에서 400, 3.8-flash 는 MINIMAL 미지원 → LOW.
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             },
           }),
           `Gemini turn${turnCount}`,

@@ -6,7 +6,7 @@
  *       S2는 플랜대로 도구를 pre-fetch → maxTurns를 expectedTurns 로 축소 → 시간·토큰 감축.
  *
  * ── 설계 원칙 ──
- *   - 초경량: Flash-Lite + thinkingBudget=0 + JSON 모드 + 3s 타임아웃
+ *   - 초경량: Flash-Lite + thinkingLevel=minimal + JSON 모드 + 3s 타임아웃
  *   - 안전: 파싱/네트워크/타임아웃 실패 시 null 반환 → 호출자가 regex fallback
  *   - 검증: LLM이 반환한 도구명은 TOOLS 레지스트리로 allow-list 검증 (할루시네이션 방어)
  *   - 최소 컨텍스트: 도구 카탈로그는 TIER_0 + chain_* 만 노출 (~16개, ~400토큰)
@@ -14,7 +14,7 @@
  * 20% 해시 롤아웃 분기는 gemini-engine.ts 쪽에서 처리. 이 파일은 순수 라우터.
  */
 
-import { GoogleGenAI } from '@google/genai'
+import { GoogleGenAI, ThinkingLevel } from '@google/genai'
 import { AI_CONFIG } from '@/lib/ai-config'
 import { TOOLS } from './tool-registry'
 import type { LegalDomain } from './tool-tiers'
@@ -141,11 +141,10 @@ export async function routeQuery(
       contents: [{ role: 'user', parts: [{ text: query }] }],
       config: {
         systemInstruction: ROUTER_SYSTEM_PROMPT,
-        temperature: 0,
         maxOutputTokens: 800,
         responseMimeType: 'application/json',
-        // Flash-Lite thinking budget 0 → 즉시 응답
-        thinkingConfig: { thinkingBudget: 0 },
+        // Flash-Lite thinking minimal → 즉시 응답
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
       },
     })
 

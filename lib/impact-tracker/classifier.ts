@@ -56,7 +56,6 @@ async function classifyWithGemini(
           contents: query,
           config: {
             systemInstruction: buildClassificationSystemPrompt(),
-            temperature: 0.1,
             // 구조화 출력: severity enum까지 강제 → '프롬프트 JSON 강제 + 정규식 파싱'의 취약성 제거.
             responseMimeType: 'application/json',
             responseSchema: {
@@ -130,7 +129,6 @@ async function summarizeWithGemini(
           contents: query,
           config: {
             systemInstruction: buildSummarySystemPrompt(),
-            temperature: 0.3,
           },
         })
         const text = response.text?.trim()
