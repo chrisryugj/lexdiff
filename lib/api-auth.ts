@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { checkAndIncrementQuota, decrementQuota, QUOTA_FEATURE_LABELS, type QuotaFeature, type QuotaResult } from '@/lib/quota'
+import { AI_BYOK_ONLY, AI_PAUSED_MESSAGE } from '@/lib/service-notice'
 
 export interface AiAuthContext {
   userId: string | null
@@ -55,6 +56,18 @@ export async function requireAiAuth(
       }
     }
     return { ctx: { userId: null, byokKey, isByok: true, quota: null, feature } }
+  }
+
+  // 서비스 개편 중: 로그인 회원 경로를 닫고 BYOK만 받는다 (lib/service-notice.ts).
+  // 401 이면 클라이언트가 게이트 창(BYOK 입력)을 연다.
+  // 아래 테스트 우회보다 먼저 둔다: NCP 에는 VERCEL_ENV 가 없어 그 잠금이 운영에서 듣지 않는다.
+  if (AI_BYOK_ONLY) {
+    return {
+      error: NextResponse.json(
+        { error: 'unauthorized', message: AI_PAUSED_MESSAGE },
+        { status: 401 }
+      ),
+    }
   }
 
   // 🧪 DEV/TEST 전용 우회 — CI의 주간 RAG 평가와 스트레스 테스트가 로그인 없이

@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { getSupabaseBrowserClient } from '@/lib/supabase/browser'
 import type { User } from '@supabase/supabase-js'
+import { AI_BYOK_ONLY } from '@/lib/service-notice'
 
 /**
  * AI 기능 게이트 훅.
@@ -33,8 +34,9 @@ export function useAiGate() {
   }, [])
 
   // 세션이 막 생긴 직후 pending 액션 자동 실행
+  // (BYOK 전용 기간에는 로그인해도 AI 가 안 열리므로 실행하지 않음. 401 → 게이트 재오픈 반복 방지)
   useEffect(() => {
-    if (user && pendingAction) {
+    if (!AI_BYOK_ONLY && user && pendingAction) {
       const action = pendingAction
       setPendingAction(null)
       setShowGate(false)
@@ -51,7 +53,7 @@ export function useAiGate() {
   }, [])
 
   const requireAuth = useCallback((action: () => void) => {
-    if (user || hasByokKey()) {
+    if ((!AI_BYOK_ONLY && user) || hasByokKey()) {
       action()
       return
     }

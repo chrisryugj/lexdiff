@@ -7,6 +7,7 @@ import { MotionProvider } from "@/components/providers/motion-provider"
 import { ConsentGate } from "@/components/consent-gate"
 import { FavoritesSync } from "@/components/favorites-sync"
 import { AiGateProvider } from "@/components/ai-gate-provider"
+import { ServiceNoticeBanner } from "@/components/service-notice-banner"
 import { Toaster } from "@/components/ui/toaster"
 import "./globals.css"
 
@@ -65,6 +66,7 @@ export default function RootLayout({
           <ErrorBoundary>
             <UnhandledRejectionWatcher />
             <MotionProvider>
+              <ServiceNoticeBanner />
               <AiGateProvider>
                 {children}
               </AiGateProvider>

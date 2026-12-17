@@ -11,6 +11,7 @@
 'use client'
 
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { AI_BYOK_ONLY, AI_PAUSED_MESSAGE } from '@/lib/service-notice'
 import type {
   ImpactTrackerRequest,
   ImpactStep,
@@ -240,7 +241,7 @@ export function useImpactTracker() {
           window.dispatchEvent(new CustomEvent('lexdiff:ai-gate-required', {
             detail: { returnView: { mode: 'impact-tracker' } }
           }))
-          setError('영향 추적기는 로그인 또는 본인 API 키 등록이 필요합니다.')
+          setError(AI_BYOK_ONLY ? AI_PAUSED_MESSAGE : '영향 추적기는 로그인 또는 본인 API 키 등록이 필요합니다.')
           setIsAnalyzing(false)
           return
         }

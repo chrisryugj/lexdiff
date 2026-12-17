@@ -31,6 +31,7 @@ import type { SearchStage } from "@/components/search-result-view/types"
 import type { ImpactTrackerRequest } from "@/lib/impact-tracker/types"
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser"
 import type { User } from "@supabase/supabase-js"
+import { AI_BYOK_ONLY } from "@/lib/service-notice"
 import type { LawMeta } from "@/lib/law-types"
 
 // Dynamic imports: 초기 번들에서 제외 (사용자 액션 시에만 로드)
@@ -124,7 +125,8 @@ export default function Home() {
 
   const pendingRestoredRef = useRef(false)
   useEffect(() => {
-    if (!gateReady || !gateUser || pendingRestoredRef.current) return
+    // BYOK 전용 기간에는 로그인해도 AI 가 안 열리므로 재실행하지 않음 (매 로드마다 401·게이트 반복 방지)
+    if (AI_BYOK_ONLY || !gateReady || !gateUser || pendingRestoredRef.current) return
     let pending: string | null = null
     try { pending = sessionStorage.getItem('lexdiff:pending-ai-query') } catch { /* ignore */ }
     if (!pending) return

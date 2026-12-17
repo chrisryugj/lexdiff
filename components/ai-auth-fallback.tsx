@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { AI_BYOK_ONLY } from '@/lib/service-notice'
 
 interface AiAuthFallbackProps {
   userQuery?: string
@@ -17,17 +18,27 @@ export function AiAuthFallback({ userQuery, onOpenGate, onBack }: AiAuthFallback
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-gold/10 mb-4">
             <Icon name="sparkles" size={26} className="text-brand-gold" />
           </div>
-          <h2 className="text-lg font-semibold mb-2">AI 검색은 로그인이 필요해요</h2>
+          <h2 className="text-lg font-semibold mb-2">
+            {AI_BYOK_ONLY ? 'AI 기능은 고도화 작업 중이에요' : 'AI 검색은 로그인이 필요해요'}
+          </h2>
           {userQuery && (
             <p className="text-xs text-muted-foreground mb-3 line-clamp-2">
               질문: <span className="font-medium text-foreground">&ldquo;{userQuery}&rdquo;</span>
             </p>
           )}
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            Google 계정으로 로그인하면 <span className="font-semibold text-foreground">일일 무료 쿼터</span>가 적용됩니다.
-            <br />
-            본인 Gemini API 키를 등록하면 <span className="font-semibold text-foreground">무제한</span>으로 사용할 수 있어요.
-          </p>
+          {AI_BYOK_ONLY ? (
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              지금은 <span className="font-semibold text-foreground">본인 Gemini API 키</span>를 등록해야 AI 검색을 쓸 수 있어요.
+              <br />
+              신규 회원 가입은 받지 않아요.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Google 계정으로 로그인하면 <span className="font-semibold text-foreground">일일 무료 쿼터</span>가 적용됩니다.
+              <br />
+              본인 Gemini API 키를 등록하면 <span className="font-semibold text-foreground">무제한</span>으로 사용할 수 있어요.
+            </p>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -36,7 +47,7 @@ export function AiAuthFallback({ userQuery, onOpenGate, onBack }: AiAuthFallback
             className="w-full h-11 text-sm font-semibold bg-brand-navy hover:bg-brand-navy/90 text-white"
           >
             <Icon name="sparkles" size={16} className="mr-2" />
-            로그인 / API 키 등록
+            {AI_BYOK_ONLY ? 'API 키 등록' : '로그인 / API 키 등록'}
           </Button>
           <Button
             onClick={onBack}

@@ -23,6 +23,7 @@ import { LegalMarkdownRenderer } from "@/components/legal-markdown-renderer"
 import { parseOrdinanceXML } from "@/lib/ordin-parser"
 import { extractArticleText } from "@/lib/law-xml-parser"
 import { formatDate as _formatDate, escapeHtml } from "@/lib/law-data-utils"
+import { AI_BYOK_ONLY, AI_PAUSED_MESSAGE } from "@/lib/service-notice"
 
 // ── 유틸 ──────────────────────────────────────────────────
 
@@ -294,7 +295,7 @@ export function OrdinanceBenchmarkView({ initialKeyword, onBack, onHomeClick }: 
         window.dispatchEvent(new CustomEvent('lexdiff:ai-gate-required', {
           detail: { returnView: { mode: 'ordinance-benchmark', keyword: inputValue } }
         }))
-        setAiError('AI 분석은 로그인 또는 본인 API 키 등록이 필요합니다.')
+        setAiError(AI_BYOK_ONLY ? AI_PAUSED_MESSAGE : 'AI 분석은 로그인 또는 본인 API 키 등록이 필요합니다.')
         return
       }
       if (res.status === 429) {

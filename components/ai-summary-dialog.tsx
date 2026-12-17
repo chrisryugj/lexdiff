@@ -13,6 +13,7 @@ import { formatDate } from "@/lib/revision-parser"
 import { parseOldNewXML } from "@/lib/oldnew-parser"
 import { useApiKey } from "@/hooks/use-api-key"
 import { useDialogBackGuard } from "@/hooks/use-dialog-back-guard"
+import { AI_BYOK_ONLY, AI_PAUSED_MESSAGE } from "@/lib/service-notice"
 
 interface AISummaryDialogProps {
   isOpen: boolean
@@ -158,7 +159,7 @@ export function AISummaryDialog({
 
       if (response.status === 401) {
         window.dispatchEvent(new CustomEvent('lexdiff:ai-gate-required', { detail: {} }))
-        setError("AI 요약은 로그인 또는 본인 API 키 등록이 필요합니다.")
+        setError(AI_BYOK_ONLY ? AI_PAUSED_MESSAGE : "AI 요약은 로그인 또는 본인 API 키 등록이 필요합니다.")
         return
       }
 

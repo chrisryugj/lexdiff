@@ -360,7 +360,8 @@ export async function* executeGeminiRAGStream(
 
   if (canUseRouter) {
     yield { type: 'status', message: 'S1 라우터 분석 중...', progress: 10 }
-    const routerKey = process.env.GEMINI_ROUTER_API_KEY || geminiApiKey || process.env.GEMINI_API_KEY
+    // BYOK 요청이면 사용자 키 우선 (운영자 라우터 키로 BYOK 요청을 처리하지 않음)
+    const routerKey = geminiApiKey || process.env.GEMINI_ROUTER_API_KEY || process.env.GEMINI_API_KEY
     if (routerKey) {
       routerPlan = await routeQuery(query, routerKey, signal)
     }
