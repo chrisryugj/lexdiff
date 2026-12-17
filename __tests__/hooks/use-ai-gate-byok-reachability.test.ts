@@ -26,6 +26,7 @@ vi.mock("@/lib/supabase/browser", () => ({
 }))
 
 import { useAiGate } from "@/hooks/use-ai-gate"
+import { AI_BYOK_ONLY } from "@/lib/service-notice"
 
 beforeEach(() => {
   authState.user = null
@@ -49,7 +50,7 @@ describe("useAiGate — BYOK 등록 UI 도달성", () => {
     expect(result.current.showGate).toBe(true)
   })
 
-  it("로그인 상태: requireAuth는 통과만 시키고 게이트를 열지 않는다 (의도된 동작)", async () => {
+  it("로그인 상태: 평소엔 requireAuth가 통과시키고, BYOK 전용 기간엔 게이트를 연다", async () => {
     authState.user = { id: "user-1" }
     const { result } = renderHook(() => useAiGate())
     await waitFor(() => expect(result.current.user).not.toBeNull())
@@ -58,7 +59,9 @@ describe("useAiGate — BYOK 등록 UI 도달성", () => {
     act(() => result.current.requireAuth(() => { ranImmediately = true }))
 
     expect({ ranImmediately, showGate: result.current.showGate })
-      .toEqual({ ranImmediately: true, showGate: false })
+      .toEqual(AI_BYOK_ONLY
+        ? { ranImmediately: false, showGate: true }
+        : { ranImmediately: true, showGate: false })
   })
 
   it("로그인 상태: openGate로 API 키 등록 UI에 도달할 수 있다 (회귀 방지)", async () => {
