@@ -56,9 +56,11 @@ export type FCRAGStreamEvent =
   | { type: 'status'; message: string; progress: number }
   | { type: 'tool_call'; name: string; displayName: string; query?: string; args?: Record<string, unknown> }
   | { type: 'tool_result'; name: string; displayName: string; success: boolean; summary: string }
-  | { type: 'token_usage'; inputTokens: number; outputTokens: number; totalTokens: number; cachedTokens?: number }
+  | { type: 'token_usage'; inputTokens: number; outputTokens: number; totalTokens: number; cachedTokens?: number; model?: string }
   | { type: 'answer'; data: FCRAGResult }
   | { type: 'answer_token'; data: { text: string } }
+  /** 지금까지 보낸 답 글자를 버린다. 다른 모델로 그 턴을 다시 할 때 */
+  | { type: 'stream_reset'; reason: 'model' }
   | { type: 'citation_verification'; citations: Array<{ lawName: string; articleNum: string; text: string; source: string; verified: boolean; verificationMethod: string }> }
   | { type: 'source'; source: 'relay' | 'gemini' }
   | { type: 'error'; message: string }
@@ -79,19 +81,10 @@ export interface GeminiPart {
 
 // ─── 설정 ───
 
-export const MODEL = AI_CONFIG.gemini.primary
-
 export const MAX_TOKENS: Record<QueryComplexity, number> = {
   simple: 3072,
   moderate: 4096,
   complex: 6144,
-}
-
-/** Gemini API complexity별 타임아웃 (ms) */
-export const GEMINI_TIMEOUT: Record<QueryComplexity, number> = {
-  simple: 30_000,
-  moderate: 45_000,
-  complex: 60_000,
 }
 
 // ─── 대화 컨텍스트 스토어 ───
@@ -245,49 +238,6 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): 
       (err) => { clearTimeout(timer); reject(err) },
     )
   })
-}
-
-/**
- * Gemini API 429/503/overloaded 지수 백오프 래퍼.
- *
- * generateContentStream 의 **초기 연결 단계 실패만** 재시도한다 (iteration 중
- * chunk 실패는 부분 답변이 이미 스트리밍됐을 수 있으므로 상위에서 처리).
- *
- * - 최대 3회 시도, 지연: 700ms → 1400ms → 2800ms + jitter(0-300ms)
- * - retryable: HTTP 429/500/503, `RESOURCE_EXHAUSTED`, `UNAVAILABLE`,
- *   `overloaded`, `rate.?limit` 메시지
- * - 그 외 에러(4xx 클라이언트 에러 등)는 즉시 throw
- *
- * 베타 운영 모델: 로그인 유저별 일 쿼터가 1차 rate-limit, 이 래퍼가 2차 방어
- * (동시 다발 유저의 순간 RPM 피크 대응).
- */
-export async function callGeminiWithRetry<T>(
-  fn: () => Promise<T>,
-  label: string,
-): Promise<T> {
-  const MAX_ATTEMPTS = 3
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      return await fn()
-    } catch (e) {
-      const err = e as { status?: number; code?: number; message?: string }
-      const status = err.status ?? err.code ?? 0
-      const msg = String(err.message || '')
-      const retryable =
-        status === 429 || status === 500 || status === 503 ||
-        /\b(429|500|503)\b/.test(msg) ||
-        /(overloaded|RESOURCE_EXHAUSTED|UNAVAILABLE|rate.?limit)/i.test(msg)
-      if (attempt >= MAX_ATTEMPTS || !retryable) throw e
-      const base = 700 * Math.pow(2, attempt - 1)
-      const delay = base + Math.random() * 300
-      // eslint-disable-next-line no-console
-      console.warn(
-        `[gemini-retry] ${label} attempt ${attempt}/${MAX_ATTEMPTS} failed (${status || 'transient'}): ${msg.slice(0, 120)} — retrying in ${Math.round(delay)}ms`,
-      )
-      await new Promise((r) => setTimeout(r, delay))
-    }
-  }
-  throw new Error(`${label}: retry exhausted (unreachable)`)
 }
 
 /** Gemini: complexity 기반 최대 도구 턴 수.

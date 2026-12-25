@@ -380,10 +380,11 @@ export function useAiSearch(deps: HandlerDeps) {
       if (event.type === 'stream_reset') {
         streamBufferRef.current = ''
         answerTokenStartedRef.current = false
+        actions.setAiAnswerContent('')
+        if (event.reason === 'model') return  // 같은 턴을 다른 모델로 다시 하는 것이라 도구 기록은 그대로 둔다
         answerReceivedRef.current = false
         errorLoggedRef.current = false
         lastProgressRef.current = 0  // FC-RAG-2: retry/fallback 시 진행률 리셋 (단조 가드 예외)
-        actions.setAiAnswerContent('')
         actions.clearToolCallLogs()
         return
       }

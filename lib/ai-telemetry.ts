@@ -96,7 +96,8 @@ export function bucketLength(len: number | null | undefined): string | null {
 const GEMINI_PRICING: Record<string, { input: number; output: number }> = {
   'gemini-3.8-flash':            { input: 0.75, output: 3.75 },
   'gemini-3-flash-preview':      { input: 0.15, output: 0.60 },
-  'gemini-3.1-flash-lite':       { input: 0.075, output: 0.30 },
+  'gemini-3.5-flash-lite':       { input: 0.30, output: 2.50 },
+  'gemini-3.1-flash-lite':       { input: 0.25, output: 1.50 },
   'gemini-flash':                { input: 0.15, output: 0.60 },
 }
 
@@ -144,9 +145,10 @@ export function classifyUa(ua: string | null | undefined): 'mobile' | 'desktop' 
 export function categorizeError(err: unknown): ErrorCategory {
   const msg = err instanceof Error ? err.message : String(err || '')
   const lower = msg.toLowerCase()
-  if (/timeout|timed out|abort/.test(lower)) return 'timeout'
+  if (/타임아웃|timeout|timed out|abort/.test(lower)) return 'timeout'
   if (/503|unavailable|overload/.test(lower)) return 'model_503'
   if (/429|rate.?limit|quota/.test(lower)) return 'model_429'
+  if (/\b40[13]\b|api key|unauthenticated/.test(lower)) return 'auth'
   if (/tool|mcp|handler/.test(lower)) return 'tool_fail'
   if (/invalid|validation|schema/.test(lower)) return 'validation'
   if (/auth|unauthorized|forbidden/.test(lower)) return 'auth'

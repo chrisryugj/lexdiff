@@ -35,18 +35,15 @@ import {
   type RAGStreamOptions,
   type GeminiPart,
   type QueryComplexity,
-  MODEL,
   MAX_TOKENS,
-  GEMINI_TIMEOUT,
   getConversationContext,
   storeConversation,
   handleFastPath,
   inferComplexity,
   inferQueryType,
   getMaxToolTurns,
-  withTimeout,
-  callGeminiWithRetry,
 } from './engine-shared'
+import { streamGemini } from './gemini-stream'
 
 // ─── Auto-chain 로직 (도구 결과 기반 자동 후속 호출) ───
 
@@ -209,22 +206,14 @@ async function* forceLastTurnAnswer(opts: ForceLastTurnOptions): AsyncGenerator<
     parts: [{ text: '수집된 정보를 바탕으로 한국어로 답변해주세요. 추가 도구 호출 없이 바로 답변하세요.' }],
   })
 
-  const retryStream = await withTimeout(
-    callGeminiWithRetry(
-      () => ai.models.generateContentStream({
-        model: MODEL,
-        contents: messages,
-        config: {
-          systemInstruction: systemPrompt,
-          maxOutputTokens: MAX_TOKENS[complexity],
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      }),
-      'Gemini forceLastTurn',
-    ),
-    GEMINI_TIMEOUT[complexity],
-    'Gemini API (마지막 턴)',
-  )
+  const retryStream = streamGemini(ai, {
+    contents: messages,
+    config: {
+      systemInstruction: systemPrompt,
+      maxOutputTokens: MAX_TOKENS[complexity],
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    },
+  }, signal)
 
   let retryText = ''
   let retryFinishReason: string | undefined
@@ -232,9 +221,17 @@ async function* forceLastTurnAnswer(opts: ForceLastTurnOptions): AsyncGenerator<
   let retryOutputTokens = totalOutputTokens
   // 현재 retry turn 에서만 cached (누적 아님)
   let retryTurnCached = 0
+  let answeredBy: string | undefined
 
   for await (const chunk of retryStream) {
     if (signal?.aborted) break
+    if (chunk === 'reset') {
+      retryText = ''
+      retryFinishReason = undefined
+      yield { type: 'stream_reset', reason: 'model' }
+      continue
+    }
+    answeredBy = chunk.modelVersion
     const retryCandidate = chunk.candidates?.[0]
     if (retryCandidate?.finishReason) retryFinishReason = retryCandidate.finishReason
     const chunkUsage = (chunk as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number } }).usageMetadata
@@ -263,7 +260,7 @@ async function* forceLastTurnAnswer(opts: ForceLastTurnOptions): AsyncGenerator<
       const rate = ((retryTurnCached / (retryInputTokens - totalInputTokens)) * 100).toFixed(1)
       console.log(`[context-cache] forceLastTurn: cached=${retryTurnCached} (${rate}%)`)
     }
-    yield { type: 'token_usage', inputTokens: retryInputTokens, outputTokens: retryOutputTokens, totalTokens: retryInputTokens + retryOutputTokens, cachedTokens: cumulativeCached }
+    yield { type: 'token_usage', inputTokens: retryInputTokens, outputTokens: retryOutputTokens, totalTokens: retryInputTokens + retryOutputTokens, cachedTokens: cumulativeCached, model: answeredBy }
   }
   const retryCitations = buildCitationsWithAnswerFallback(allToolResults, retryText)
   const retryConf = calcConfidenceDetailed(allToolResults, retryText, retryCitations)
@@ -571,37 +568,38 @@ export async function* executeGeminiRAGStream(
         return
       }
 
-      // ── Gemini 스트리밍 ──
-      // callGeminiWithRetry: 429/503/overloaded 초기 연결 실패에 지수 백오프 (최대 3회)
-      const stream = await withTimeout(
-        callGeminiWithRetry(
-          () => ai.models.generateContentStream({
-            model: MODEL,
-            contents: messages,
-            config: {
-              systemInstruction: systemPrompt,
-              tools: [{ functionDeclarations: activeDeclarations }],
-              maxOutputTokens: MAX_TOKENS[complexity],
-              // gemini-3-* 는 thinking 이 default — function calling 루프에서
-              // 사고 토큰이 출력 토큰을 잠식해 텍스트 답변이 안 나오고 timeout 까지
-              // 도달하는 사고 발생 (45s timeout, answerLength:59 generic fallback).
-              // thinkingBudget 은 신형 모델에서 400, 3.8-flash 는 MINIMAL 미지원 → LOW.
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            },
-          }),
-          `Gemini turn${turnCount}`,
-        ),
-        GEMINI_TIMEOUT[complexity],
-        'Gemini API',
-      )
+      // ── Gemini 스트리밍 (모델이 몰리면 streamGemini 가 다음 모델로 바꾼다) ──
+      const stream = streamGemini(ai, {
+        contents: messages,
+        config: {
+          systemInstruction: systemPrompt,
+          tools: [{ functionDeclarations: activeDeclarations }],
+          maxOutputTokens: MAX_TOKENS[complexity],
+          // gemini-3-* 는 thinking 이 default — function calling 루프에서
+          // 사고 토큰이 출력 토큰을 잠식해 텍스트 답변이 안 나오고 timeout 까지
+          // 도달하는 사고 발생 (45s timeout, answerLength:59 generic fallback).
+          // thinkingBudget 은 신형 모델에서 400, 3.8-flash 는 MINIMAL 미지원 → LOW.
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      }, signal)
 
-      const accParts: GeminiPart[] = []
+      let accParts: GeminiPart[] = []
       let accFinishReason: string | undefined
       let accUsage: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number } | undefined
       let hasFunctionCall = false
+      let answeredBy: string | undefined
 
       for await (const chunk of stream) {
         if (signal?.aborted) break
+        if (chunk === 'reset') {
+          accParts = []
+          accFinishReason = undefined
+          accUsage = undefined
+          hasFunctionCall = false
+          yield { type: 'stream_reset', reason: 'model' }
+          continue
+        }
+        answeredBy = chunk.modelVersion
         const chunkCandidate = chunk.candidates?.[0]
         if (chunkCandidate?.finishReason) accFinishReason = chunkCandidate.finishReason
         const chunkUsage = (chunk as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; cachedContentTokenCount?: number } }).usageMetadata
@@ -629,7 +627,7 @@ export async function* executeGeminiRAGStream(
           const hitRate = accUsage.promptTokenCount ? (turnCached / accUsage.promptTokenCount * 100).toFixed(1) : '0'
           console.log(`[context-cache] turn ${turnCount}: cached=${turnCached}/${accUsage.promptTokenCount} (${hitRate}%)`)
         }
-        yield { type: 'token_usage', inputTokens: totalInputTokens, outputTokens: totalOutputTokens, totalTokens: totalInputTokens + totalOutputTokens, cachedTokens: totalCachedTokens }
+        yield { type: 'token_usage', inputTokens: totalInputTokens, outputTokens: totalOutputTokens, totalTokens: totalInputTokens + totalOutputTokens, cachedTokens: totalCachedTokens, model: answeredBy }
       }
 
       if (accParts.length === 0) {

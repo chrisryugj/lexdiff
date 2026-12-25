@@ -93,18 +93,23 @@ function convertForVerification(fcCitations: FCRAGCitation[]): {
   return { verifiable, skipped }
 }
 
+const KEY_REJECTED = /\b(401|403)\b|UNAUTHENTICATED|PERMISSION_DENIED|API key (not valid|not found|expired)|API_KEY_INVALID/i
+
 /**
- * Gemini/Hermes 과부하 · 레이트리밋 에러를 사용자 친화 메시지로 변환.
+ * Gemini/Hermes 키 거절 · 과부하 · 레이트리밋 에러를 사용자 친화 메시지로 변환.
  * 503/429/UNAVAILABLE/RESOURCE_EXHAUSTED/overloaded/"high demand" 패턴 감지.
  * 비매칭이면 null → 호출부에서 generic 메시지 사용.
  */
 export function classifyEngineError(raw: string | undefined | null): string | null {
   if (!raw) return null
   const msg = String(raw)
+  if (KEY_REJECTED.test(msg)) {
+    return 'Google이 등록한 Gemini API 키를 받아 주지 않았습니다. 키가 삭제됐거나 사용이 중지됐을 수 있으니, 설정에서 키를 다시 등록해 주세요.'
+  }
   if (/\b(503|429)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|overload(ed)?|rate.?limit|high demand|currently experiencing/i.test(msg)) {
     return 'AI 모델이 현재 과부하 상태입니다 (Google 측 일시적 용량 부족). 잠시 후 다시 시도해 주세요.'
   }
-  if (/timeout|ETIMEDOUT|deadline/i.test(msg)) {
+  if (/타임아웃|timeout|ETIMEDOUT|deadline/i.test(msg)) {
     return 'AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.'
   }
   return null
@@ -200,6 +205,7 @@ export async function POST(request: NextRequest) {
       let logIsTruncated: boolean | null = null
       let logFastPathUsed: boolean | null = null
       let logErrorCategory: ErrorCategory | null = null
+      let logModel: string | null = null
       let logErrorTool: string | null = null
       let logInputTokens: number | null = null
       let logOutputTokens: number | null = null
@@ -226,6 +232,7 @@ export async function POST(request: NextRequest) {
           if (typeof e.inputTokens === 'number') logInputTokens = e.inputTokens
           if (typeof e.outputTokens === 'number') logOutputTokens = e.outputTokens
           if (typeof e.cachedTokens === 'number') logCachedTokens = e.cachedTokens
+          if (typeof evt.model === 'string') logModel = evt.model
         }
         if (evt.type === 'answer') {
           const d = evt.data as Record<string, unknown> | undefined
@@ -451,7 +458,15 @@ export async function POST(request: NextRequest) {
             preEvidence,
           })) {
             if (event.type === "error") {
-              lastEngineErrorMsg = (event as { message?: string }).message || null
+              lastEngineErrorMsg = event.message
+              logErrorCategory = categorizeError(event.message)
+              const friendly = classifyEngineError(event.message)
+              send({
+                type: "error",
+                message: friendly ?? "AI 엔진에 일시적 문제가 발생했습니다.",
+                retryable: !KEY_REJECTED.test(event.message),
+              })
+              continue
             }
             if (event.type === "answer") {
               if (tFirstAnswer === null) tFirstAnswer = Date.now()
@@ -483,11 +498,12 @@ export async function POST(request: NextRequest) {
           if (!geminiAnswerSent) {
             const friendly = classifyEngineError(lastEngineErrorMsg)
             const isOverload = friendly?.includes('과부하')
+            const isKey = KEY_REJECTED.test(lastEngineErrorMsg ?? '')
             sendAndLog({
               type: "answer",
               data: {
                 answer: friendly
-                  ? `⚠️ **${isOverload ? 'AI 모델 과부하' : '일시적 오류'}**\n\n${friendly}\n\n> 이 오류는 서비스 자체 문제가 아니라 Google Gemini API 측 일시적 이슈입니다. 보통 1~2분 내 복구됩니다.`
+                  ? `⚠️ **${isKey ? 'API 키 확인 필요' : isOverload ? 'AI 모델 과부하' : '일시적 오류'}**\n\n${friendly}${isOverload ? '\n\n> 이 오류는 서비스 자체 문제가 아니라 Google Gemini API 측 일시적 이슈입니다. 보통 1~2분 내 복구됩니다.' : ''}`
                   : "죄송합니다. AI 엔진에 일시적 문제가 발생하여 답변을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
                 citations: [],
                 confidenceLevel: "low",
@@ -527,7 +543,7 @@ export async function POST(request: NextRequest) {
         // throw 여부와 무관하게 finally에서 단 1회만 호출.
         // Serverless에서 fire-and-forget은 응답 flush 후 잘린다 → await 필수.
         try {
-          const modelIdActual = finalSource === 'hermes' ? 'gpt-5.4' : AI_CONFIG.gemini.primary
+          const modelIdActual = finalSource === 'hermes' ? 'gpt-5.4' : logModel ?? AI_CONFIG.gemini.primary
           const cost = estimateCostUsd(modelIdActual, logInputTokens, logOutputTokens)
           const ua = request.headers.get('user-agent')
           await recordTelemetry({

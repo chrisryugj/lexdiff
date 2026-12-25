@@ -51,7 +51,7 @@ vi.mock('@/lib/ai-telemetry', () => ({
   estimateCostUsd: vi.fn(() => null),
 }))
 
-import { streamCitationVerification, combineSignals } from '@/app/api/fc-rag/route'
+import { streamCitationVerification, combineSignals, classifyEngineError } from '@/app/api/fc-rag/route'
 
 beforeEach(() => {
   verifyAllCitationsMock.mockReset()
@@ -182,5 +182,25 @@ describe('combineSignals', () => {
     const b = new AbortController()
     const combined = combineSignals([a.signal, b.signal])
     expect(combined.aborted).toBe(true)
+  })
+})
+
+// ─── classifyEngineError ───
+
+describe('classifyEngineError', () => {
+  it('withTimeout 이 던지는 한글 문구를 시간 초과로 분류', () => {
+    expect(classifyEngineError('Gemini API 타임아웃 (30000ms)')).toContain('응답 시간이 초과')
+  })
+
+  it('거절된 키는 다시 누르라고 하지 않고 키를 확인하라고 안내', () => {
+    for (const raw of [
+      '{"error":{"message":"{\\n  \\"error\\": {\\n    \\"code\\": 401,\\n    \\"message\\": \\"The bound service account is deleted or disabled.',
+      'got status: 400 Bad Request. {"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}',
+    ]) expect(classifyEngineError(raw)).toContain('키를 다시 등록')
+  })
+
+  it('503 은 과부하, 모르는 오류는 null', () => {
+    expect(classifyEngineError('503 UNAVAILABLE')).toContain('과부하')
+    expect(classifyEngineError('something else')).toBeNull()
   })
 })
