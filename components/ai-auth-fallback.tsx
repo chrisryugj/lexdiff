@@ -61,7 +61,7 @@ export function AiAuthFallback({ userQuery, onOpenGate, onBack }: AiAuthFallback
         <div className="mt-6 pt-4 border-t border-border/50 space-y-2">
           <FeatureRow icon="shield-check" text="법제처 API + 판례 DB 실시간 조회" />
           <FeatureRow icon="file-text" text="인용 법조문 자동 검증" />
-          <FeatureRow icon="lock" text="BYOK 키는 브라우저에만 저장 — 서버 미전송" />
+          <FeatureRow icon="lock" text="BYOK 키는 탭을 닫으면 삭제, 요청 때 서버를 거쳐 Gemini로 전달" />
         </div>
       </div>
     </div>

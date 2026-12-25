@@ -54,7 +54,7 @@ export function PrivacySettingsDialog({ open, onClose }: PrivacySettingsDialogPr
         <section className="p-4 rounded-lg border border-border bg-card">
           <h3 className="font-semibold text-sm mb-1.5">내 Gemini API 키</h3>
           <p className="text-xs text-muted-foreground mb-3 leading-relaxed">
-            본인 키를 등록하면 일일 무료 한도 없이 AI 검색을 쓸 수 있어요. 키는 이 브라우저 탭에만 저장되고 서버로 전송되지 않아요.
+            본인 키를 등록하면 일일 무료 한도 없이 AI 검색을 쓸 수 있어요. 키는 이 브라우저 탭에 저장되고, AI 요청 때 LexDiff 서버를 거쳐 Gemini로 전달돼요.
           </p>
           <div className="flex items-center gap-3">
             <ApiKeyInput apiKey={apiKey} onSave={saveKey} onClear={clearKey} />

@@ -168,7 +168,7 @@ export function AiGateDialog({ open, onClose, isLoggedIn = false, onKeySaved }: 
                   저장
                 </Button>
                 <p className="text-[10px] text-muted-foreground leading-relaxed">
-                  키는 이 브라우저 탭에만 저장되며 서버로 전송되지 않습니다.
+                  키는 이 브라우저 탭에 저장되고, AI 요청 때 LexDiff 서버를 거쳐 Gemini로 전달됩니다.
                   <strong className="font-semibold">탭을 닫으면 지워지니</strong> 다음에 다시 등록해야 합니다.
                   <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-brand-gold hover:underline ml-1">
                     키 발급 →
